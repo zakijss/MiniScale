@@ -9,8 +9,8 @@ mkdir -p dist
 # Tailscale, from its pinned source, with everything MiniScale doesn't
 # use compiled out (it saves RAM and space). useexitnode, useroutes and
 # taildrop serve the exit node, subnet route and Taildrop options.
-TS_TAG=v1.104.6
-TS_COMMIT=c54807352ae196919497b3f8fddc3cedf88368b9
+TS_TAG=v1.104.7
+TS_COMMIT=cbc74fe48ef1b1649f69a4d9a602319427e25102
 TS_FEATURES=netstack,nattraversal,udptransport,outboundproxy,bakedroots,dns,cli,ipnbus,health,ssh,qrcodes,useexitnode,useroutes,taildrop
 if [ ! -d build/tailscale ]; then
     git clone -q --depth 1 --branch "$TS_TAG" https://github.com/tailscale/tailscale.git build/tailscale
@@ -29,8 +29,8 @@ got=$(git -C build/tailscale rev-parse HEAD)
 # NetBird's client, from its pinned source. The device has no CA bundle,
 # so the build links in Go's fallback roots (the same version MiniDeck
 # uses), which crypto/x509 uses when the system has none.
-NB_TAG=v0.82.1
-NB_COMMIT=a48050004588a5651a4191bfa4e363da5ee273a3
+NB_TAG=v0.84.0
+NB_COMMIT=22eac80ddcb056b2c4738309240bda2711bafd98
 NB_ROOTS=v0.0.0-20261111203624-6bec4215b57b
 if [ ! -d build/netbird ]; then
     git -c advice.detachedHead=false clone -q --depth 1 --branch "$NB_TAG" https://github.com/netbirdio/netbird.git build/netbird

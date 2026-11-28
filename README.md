@@ -13,7 +13,7 @@ An unofficial Tailscale client for the Miyoo Mini Plus, which also works with yo
 - Taildrop: files sent to the Miyoo land in `Media/Taildrop`.
 - A status icon in the Onion menu, for Tailscale, WireGuard and NetBird.
 - Headscale (or another Tailscale-compatible server) logs in with the same QR code. WireGuard (from a `.conf` file) and NetBird (cloud or self-hosted) stay off until you pick them in **Settings > Network**.
-- Tailscale 1.104.6 built from source down to 18.9 MB. Its state, like the WireGuard config and the NetBird login, is kept on the card only encrypted, with a key in the device's own flash.
+- Tailscale 1.104.7 built from source down to 18.9 MB. Its state, like the WireGuard config and the NetBird login, is kept on the card only encrypted, with a key in the device's own flash.
 
 <p align="center"><img src="docs/desk.jpg" alt="A clear purple Miyoo Mini Plus lying on an oak table in a wooden lounge, open at one peer in MiniScale, an old laptop behind it" width="100%"></p>
 
