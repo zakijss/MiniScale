@@ -12,7 +12,7 @@ All notable changes are listed here. The format follows
 
 ### Changed
 
-- MiniDeck 1.3.1.
+- MiniDeck 1.3.2.
 - The WireGuard screen shows a waiting server's address and when it last answered without cutting them off, and the NetBird screen shows this device's address and name in full.
 - Shorter descriptions on the Account tab and the WireGuard screen, so none is cut off.
 
