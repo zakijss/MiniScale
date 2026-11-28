@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -63,5 +64,40 @@ func TestWGState(t *testing.T) {
 	}
 	if got := wgItems(nil, false, false, now)[0].Label; got != "No config yet" {
 		t.Errorf("without a config: %q", got)
+	}
+}
+
+// Reading the status every two seconds must not leave a connection open
+// each time: they piled up in the app and in miniscale-wg.
+func TestWGStateClosesConnections(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "wg.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var open atomic.Int32
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"up":true}`)) }),
+		ConnState: func(_ net.Conn, s http.ConnState) {
+			switch s {
+			case http.StateNew:
+				open.Add(1)
+			case http.StateClosed, http.StateHijacked:
+				open.Add(-1)
+			}
+		},
+	}
+	go srv.Serve(ln)
+	defer srv.Close()
+	for range 5 {
+		if wgState(sock) == nil {
+			t.Fatal("no status")
+		}
+	}
+	for i := 0; open.Load() != 0; i++ {
+		if i == 100 {
+			t.Fatalf("%d connections still open", open.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

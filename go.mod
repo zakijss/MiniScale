@@ -3,14 +3,14 @@ module github.com/zakijss/miniscale
 go 1.27
 
 require (
-	github.com/zakijss/minideck v1.2.0
-	golang.org/x/net v0.62.0
+	github.com/zakijss/minideck v1.3.1
+	golang.org/x/net v0.63.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 )
 
 require (
 	github.com/google/btree v1.1.2 // indirect
-	golang.org/x/crypto v0.58.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

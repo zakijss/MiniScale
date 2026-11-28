@@ -10,7 +10,7 @@ An unofficial Tailscale client for the Miyoo Mini Plus, which also works with yo
 
 - Log in by scanning a QR code with your phone; connects by itself at boot.
 - Devices with their addresses, connection type and ping; exit nodes; subnet routes; Tailscale DNS and SSH; shields up; several accounts.
-- Taildrop: files sent to the Miyoo land in `Media/Taildrop`.
+- Taildrop: files sent to the Miyoo land in `Media/Taildrop`, and screenshots go the other way, to your phone or computer.
 - A status icon in the Onion menu, for Tailscale, WireGuard and NetBird.
 - Headscale (or another Tailscale-compatible server) logs in with the same QR code. WireGuard (from a `.conf` file) and NetBird (cloud or self-hosted) stay off until you pick them in **Settings > Network**.
 - Tailscale 1.104.7 built from source down to 18.9 MB. Its state, like the WireGuard config and the NetBird login, is kept on the card only encrypted, with a key in the device's own flash.
@@ -28,7 +28,7 @@ Needs a Miyoo Mini Plus on Onion OS 4.4, with Wi-Fi, and a Tailscale account, a 
 Open **Apps > MiniScale** and press **A**.
 
 - **L1**/**R1** switch between Devices, Exit node, Settings and Account; **L2**/**R2** jump to the top and the bottom of the list.
-- **A** opens a device, picks an exit node or changes a setting; on a device, **X** pings it and **Y** uses it as the exit node. **A** on this Miyoo's own row shows its addresses and the full name other devices reach it by.
+- **A** opens a device, picks an exit node or changes a setting; on a device, **X** pings it, **Y** uses it as the exit node, and **A** on **Send a screenshot** sends one from the `Screenshots` folder to it with Taildrop (to your own devices, while they are online). **A** on this Miyoo's own row shows its addresses and the full name other devices reach it by.
 - **X** connects and disconnects; **Y** on the Account tab removes another account.
 - **SELECT** changes the look. If Tailscale stops answering, **A** restarts it.
 

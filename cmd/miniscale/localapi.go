@@ -362,3 +362,24 @@ func (c *localAPI) OpenFile(ctx context.Context, name string) (io.ReadCloser, er
 func (c *localAPI) DeleteFile(ctx context.Context, name string) error {
 	return c.do(ctx, "DELETE", "files/"+url.PathEscape(name), nil, nil)
 }
+
+// PutFile sends a file with Taildrop to the device with the given stable
+// node ID, streaming it from r.
+func (c *localAPI) PutFile(ctx context.Context, id, name string, r io.Reader, size int64) error {
+	req, err := http.NewRequestWithContext(ctx, "PUT", "http://local-tailscaled.sock/localapi/v0/file-put/"+url.PathEscape(id)+"/"+url.PathEscape(name), r)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = size
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return &errStatus{resp.StatusCode, strings.TrimSpace(string(msg))}
+	}
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	return nil
+}

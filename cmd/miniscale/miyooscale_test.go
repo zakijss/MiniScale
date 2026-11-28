@@ -26,7 +26,8 @@ type fakeTailscaled struct {
 	deleted  []string
 	switched []string
 	files    map[string]string
-	newEmpty bool // NewProfile was called: list an empty profile p3
+	sent     map[string]string // Taildrop files sent: "node/name" -> contents
+	newEmpty bool              // NewProfile was called: list an empty profile p3
 }
 
 func startFake(t *testing.T) *fakeTailscaled {
@@ -36,7 +37,7 @@ func startFake(t *testing.T) *fakeTailscaled {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	f := &fakeTailscaled{sock: filepath.Join(dir, "s"), files: map[string]string{"song.mp3": "abc"}}
+	f := &fakeTailscaled{sock: filepath.Join(dir, "s"), files: map[string]string{"song.mp3": "abc"}, sent: map[string]string{}}
 	ln, err := net.Listen("unix", f.sock)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +52,7 @@ func startFake(t *testing.T) *fakeTailscaled {
 		if backend == "" {
 			backend = "Running"
 		}
-		w.Write([]byte(`{"Version":"1.104.4-t","BackendState":"` + backend + `","Self":{"ID":"nSelf","HostName":"miyoo","DNSName":"miyoo.tail-x.ts.net.","TailscaleIPs":["100.101.1.1","fd7a::1"]},
+		w.Write([]byte(`{"Version":"1.104.4-t","BackendState":"` + backend + `","Self":{"ID":"nSelf","HostName":"miyoo","Online":true,"DNSName":"miyoo.tail-x.ts.net.","TailscaleIPs":["100.101.1.1","fd7a::1"]},
 			"CurrentTailnet":{"Name":"alex@example.com","MagicDNSSuffix":"tail-x.ts.net"},
 			"Peer":{"k1":{"ID":"n1","HostName":"nas","DNSName":"nas.tail-x.ts.net.","OS":"linux","TailscaleIPs":["100.101.1.2"],"Online":true,"ExitNodeOption":true},
 			        "k2":{"ID":"n2","HostName":"Laptop","DNSName":"laptop.tail-x.ts.net.","OS":"macOS","TailscaleIPs":["100.101.1.3"],"Online":false,"LastSeen":"2026-10-30T10:00:00Z"}}}`))
@@ -116,6 +117,14 @@ func startFake(t *testing.T) *fakeTailscaled {
 			}
 			io.WriteString(w, c)
 		}
+	})
+	mux.HandleFunc("PUT /localapi/v0/file-put/{node}/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("node") != "n1" {
+			http.Error(w, "not a valid target", http.StatusNotFound)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		f.sent[r.PathValue("node")+"/"+r.PathValue("name")] = string(b)
 	})
 	srv := &http.Server{Handler: mux}
 	go srv.Serve(ln)
@@ -454,5 +463,47 @@ func TestControlAddress(t *testing.T) {
 	p.ControlURL = tailscaleControl
 	if got := p.About(); got != "hs.net" {
 		t.Errorf("About on Tailscale = %q", got)
+	}
+}
+
+// A screenshot is sent to a device of the same user with Taildrop; the
+// newest is offered first.
+func TestSendScreenshot(t *testing.T) {
+	f := startFake(t)
+	shots := t.TempDir()
+	t.Setenv("MINIDECK_SCREENSHOTS", shots)
+	old := time.Now().Add(-time.Hour)
+	os.WriteFile(filepath.Join(shots, "old.png"), []byte("old"), 0o644)
+	os.Chtimes(filepath.Join(shots, "old.png"), old, old)
+	os.WriteFile(filepath.Join(shots, "new game.png"), []byte("png"), 0o644)
+	os.WriteFile(filepath.Join(shots, ".hidden"), nil, 0o644)
+	if got := screenshots(shots); len(got) != 2 || got[0].info.Name() != "new game.png" {
+		t.Fatalf("screenshots: %v", got)
+	}
+	t.Setenv("MINIDECK_UI_PNG", filepath.Join(t.TempDir(), "f.png"))
+	scr, err := ui.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{scr: scr, api: newLocalAPI(f.sock), dir: t.TempDir(), sock: f.sock}
+	a.snap = a.fetch()
+	nas, laptop := a.peer("n1"), a.peer("n2")
+	if !a.canSend(nas) || a.canSend(laptop) || a.canSend(a.snap.st.Self) {
+		t.Fatal("canSend: want the online peer only")
+	}
+	a.input = presses(ui.A) // the first: the newest
+	if note := a.sendScreenshot(nas); note != "Sent new game.png" {
+		t.Errorf("note %q", note)
+	}
+	if f.sent["n1/new game.png"] != "png" || len(f.sent) != 1 {
+		t.Errorf("sent %v", f.sent)
+	}
+	tagged := *nas
+	tagged.Tags = []string{"tag:server"}
+	if a.canSend(&tagged) {
+		t.Error("a tagged device takes files")
+	}
+	if err := a.sendFile("n2", filepath.Join(shots, "old.png")); err == nil || err.Error() != "not a valid target" {
+		t.Errorf("send to another target: %v", err)
 	}
 }

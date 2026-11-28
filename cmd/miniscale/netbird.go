@@ -36,6 +36,9 @@ type nbClient struct {
 
 func newNBClient(sock string, timeout time.Duration) *nbClient {
 	return &nbClient{&http.Client{Timeout: timeout, Transport: &http.Transport{
+		// most clients are made for one call: a kept-alive connection would
+		// outlive them
+		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
@@ -135,7 +138,9 @@ func nbItems(st *nbStatus, boot bool) []ui.Item {
 		out = append(out, ui.Item{Label: "Log in", Sub: sub, Icon: "person", Value: row{"nb-login", ""}, Chevron: true})
 	default:
 		lp := st.FullStatus.LocalPeerState
-		it := ui.Item{Label: st.Status, Sub: nonEmptyJoin(lp.IP, lp.FQDN), Icon: "wifi", Value: row{"nb-toggle", ""}}
+		ip, _, _ := strings.Cut(lp.IP, "/")
+		name, _, _ := strings.Cut(lp.FQDN, ".")
+		it := ui.Item{Label: st.Status, Sub: nonEmptyJoin(ip, name), Icon: "wifi", Value: row{"nb-toggle", ""}}
 		if st.Status != "Connected" {
 			it.Tint = ui.Faint
 		}
@@ -177,7 +182,7 @@ func nbItems(st *nbStatus, boot bool) []ui.Item {
 		if m := st.FullStatus.ManagementState.URL; m != "" {
 			out = append(out, ui.Item{Label: "Server", Sub: serverHost(m), Icon: "gear"})
 		}
-		out = append(out, ui.Item{Label: "Log out", Sub: "This device leaves your NetBird network", Icon: "cross", Value: row{"nb-logout", ""}})
+		out = append(out, ui.Item{Label: "Log out", Sub: "Leave your NetBird network", Icon: "cross", Value: row{"nb-logout", ""}})
 	}
 	return append(out,
 		ui.Item{Label: "Start at boot", Detail: onOff(boot), Icon: "check", Value: row{"boot", ""}},
@@ -234,10 +239,6 @@ func (a *app) runNetBird() bool {
 				case !st.needsLogin():
 					a.nbCall(nb, "Up", "Connecting…", "Connecting")
 				}
-			case ui.L2:
-				list.Sel = 0
-			case ui.R2:
-				list.Sel = len(list.Items) - 1
 			case ui.A:
 				it := list.Selected()
 				if it == nil {
@@ -292,7 +293,8 @@ func (a *app) drawNB(list *ui.List, st *nbStatus) {
 	default:
 		sub = "NetBird · " + strings.ToLower(st.Status)
 		if ip := st.FullStatus.LocalPeerState.IP; ip != "" {
-			sub += " · " + strings.TrimSuffix(ip, "/16")
+			ip, _, _ = strings.Cut(ip, "/")
+			sub += " · " + ip
 		}
 	}
 	hints := []ui.Hint{{Button: "A", Label: "Select"}}

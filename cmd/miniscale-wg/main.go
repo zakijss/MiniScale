@@ -98,7 +98,7 @@ func main() {
 	go resolveEndpoints(ctx, t.dev, cfg)
 
 	go serveSOCKS(sl, t.router)
-	hs := &http.Server{Handler: httpProxy(t.router.dial), ReadHeaderTimeout: dialTimeout}
+	hs := &http.Server{Handler: httpProxy(t.router.dial), ReadHeaderTimeout: dialTimeout, IdleTimeout: halfIdle}
 	go hs.Serve(hl)
 	var ss *http.Server
 	if *status != "" {
@@ -107,7 +107,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		ss = &http.Server{Handler: statusHandler(t.dev, cfg), ReadHeaderTimeout: 5 * time.Second}
+		ss = &http.Server{Handler: statusHandler(t.dev, cfg), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 		go ss.Serve(ul)
 	}
 	if *routes != "" {
@@ -145,7 +145,7 @@ func serveViaSOCKS(upstream, httpAddr string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	hs := &http.Server{Handler: h, ReadHeaderTimeout: dialTimeout}
+	hs := &http.Server{Handler: h, ReadHeaderTimeout: dialTimeout, IdleTimeout: halfIdle}
 	go hs.Serve(hl)
 	log.Printf("up: HTTP %s via SOCKS5 %s", httpAddr, upstream)
 	<-ctx.Done()

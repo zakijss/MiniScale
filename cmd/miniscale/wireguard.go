@@ -65,6 +65,9 @@ func (p wgPeer) connected(now time.Time) bool {
 // running.
 func wgState(sock string) *wgStatus {
 	c := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{
+		// a new client every read: a kept-alive connection would stay open
+		// on both sides, one more every two seconds
+		DisableKeepAlives: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
@@ -124,17 +127,21 @@ func wgItems(st *wgStatus, imported, boot bool, now time.Time) []ui.Item {
 	var out []ui.Item
 	switch {
 	case !imported:
-		out = append(out, ui.Item{Label: "No config yet", Sub: "Import a .conf from your WireGuard server", Icon: "cross", Tint: ui.Faint})
+		out = append(out, ui.Item{Label: "No config yet", Sub: "Import the .conf your server made", Icon: "cross", Tint: ui.Faint})
 	case st == nil:
 		out = append(out, ui.Item{Label: "Off", Sub: "Press A to connect", Icon: "wifi", Tint: ui.Faint, Value: row{"wg-on", ""}})
 	default:
 		for _, p := range st.Peers {
-			it := ui.Item{Label: "Waiting for the server", Icon: "wifi", Tint: ui.Faint, Value: row{"wg-off", ""}}
-			if p.connected(now) {
-				it.Label, it.Tint = "Connected", ui.Text
+			// connected: where to and how much; waiting: when it last answered
+			it := ui.Item{Label: "Connected", Sub: p.Endpoint, Icon: "wifi", Tint: ui.Text, Value: row{"wg-off", ""},
+				Detail: "↓ " + bytesText(p.Rx) + "  ↑ " + bytesText(p.Tx)}
+			if !p.connected(now) {
+				seen := "no answer yet"
+				if p.LastHandshake != 0 {
+					seen = "seen " + ago(time.Unix(p.LastHandshake, 0))
+				}
+				it.Label, it.Sub, it.Detail, it.Tint = "Waiting for the server", nonEmptyJoin(p.Endpoint, seen), "", ui.Faint
 			}
-			it.Sub = nonEmptyJoin(p.Endpoint, "handshake "+ago(unixOrZero(p.LastHandshake)))
-			it.Detail = "↓ " + bytesText(p.Rx) + "  ↑ " + bytesText(p.Tx)
 			out = append(out, it)
 		}
 		if len(st.Addresses) > 0 {
@@ -143,18 +150,11 @@ func wgItems(st *wgStatus, imported, boot bool, now time.Time) []ui.Item {
 		out = append(out, ui.Item{Label: "Proxies for other apps", Sub: "SOCKS5 on port 1055 · HTTP on 1056", Icon: "list"})
 	}
 	return append(out,
-		ui.Item{Label: "Import a config", Sub: "A .conf on the card or sent with Taildrop", Icon: "plus", Value: row{"wg-import", ""}},
+		ui.Item{Label: "Import a config", Sub: "From the SD card or Taildrop", Icon: "plus", Value: row{"wg-import", ""}},
 		ui.Item{Label: "Start at boot", Detail: onOff(boot), Icon: "check", Value: row{"boot", ""}},
 		ui.Item{Label: "Switch network", Sub: "Tailscale, Headscale or NetBird", Icon: "gear", Value: row{"network", ""}, Chevron: true},
 		ui.Item{Label: "Appearance", Icon: "palette", Value: row{"appearance", ""}},
 	)
-}
-
-func unixOrZero(s int64) time.Time {
-	if s == 0 {
-		return time.Time{}
-	}
-	return time.Unix(s, 0)
 }
 
 func nonEmptyJoin(parts ...string) string {
@@ -325,7 +325,11 @@ func (a *app) wgImport(running bool) {
 		}
 	}
 	a.note = "Imported " + filepath.Base(f)
-	if running { // the new config takes effect on a restart
-		a.busy("Reconnecting…", func() error { a.script("stop"); return a.script("start") })
+	if !running {
+		return
+	}
+	// the new config takes effect on a restart, and is first read there
+	if err := a.busy("Reconnecting…", func() error { a.script("stop"); return a.script("start") }); err != nil {
+		a.scr.Notice(a.input, "Couldn't connect", err.Error()+"\n\nminiscale.log in the app's folder has the details.")
 	}
 }

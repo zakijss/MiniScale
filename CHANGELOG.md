@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Send a screenshot to one of your own devices with Taildrop: open the device in Devices and press A on "Send a screenshot", then pick one from the Screenshots folder, newest first.
+
+### Changed
+
+- MiniDeck 1.3.1.
+- The WireGuard screen shows a waiting server's address and when it last answered without cutting them off, and the NetBird screen shows this device's address and name in full.
+- Shorter descriptions on the Account tab and the WireGuard screen, so none is cut off.
+
+### Fixed
+
+- The WireGuard screen left a connection to miniscale-wg open every two seconds, in both programs, so they piled up for as long as the screen was open. The NetBird screen left one open after each action. miniscale-wg now also closes idle connections to its proxies and its status socket.
+- Importing a WireGuard config while connected no longer says it worked when the new config doesn't connect: it says why.
+
 ## [1.3.1] - 2026-11-28
 
 ### Changed

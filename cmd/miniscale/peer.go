@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,7 +21,7 @@ import (
 func (a *app) peerDetails(id string) {
 	s := a.scr
 	var l ui.List
-	var ping string
+	var ping, note string
 	pings := make(chan string, 1)
 	pinging := false
 	for {
@@ -28,7 +29,11 @@ func (a *app) peerDetails(id string) {
 		if p == nil {
 			return // it left the tailnet
 		}
+		send := a.canSend(p)
 		l.Items = peerItems(p, ping)
+		if send {
+			l.Items = append([]ui.Item{{Label: "Send a screenshot", Sub: "From Screenshots, with Taildrop", Icon: "plus", Chevron: true}}, l.Items...)
+		}
 		if l.Sel >= len(l.Items) {
 			l.Sel = len(l.Items) - 1
 		}
@@ -37,6 +42,9 @@ func (a *app) peerDetails(id string) {
 			sub += " · online"
 		} else {
 			sub += " · offline"
+		}
+		if note != "" {
+			sub = note
 		}
 		self := a.snap.st.Self == p
 		hints := []ui.Hint{{Button: "X", Label: "Ping"}, {Button: "B", Label: "Back"}}
@@ -50,6 +58,9 @@ func (a *app) peerDetails(id string) {
 			}
 			hints = append([]ui.Hint{{Button: "Y", Label: label}}, hints...)
 		}
+		if send && l.Sel == 0 {
+			hints = append([]ui.Hint{{Button: "A", Label: "Send"}}, hints...)
+		}
 		top := s.StaticFrame(p.Name(), sub, hints...)
 		l.Draw(s, image.Rect(20, top, ui.W-26, ui.H-58))
 		s.Present()
@@ -61,9 +72,14 @@ func (a *app) peerDetails(id string) {
 			if !ev.Pressed {
 				continue
 			}
+			note = ""
 			switch ev.Button {
 			case ui.B, ui.Menu:
 				return
+			case ui.A:
+				if send && l.Sel == 0 && !ev.Repeat {
+					note = a.sendScreenshot(p)
+				}
 			case ui.X:
 				if !pinging && !ev.Repeat && !self {
 					pinging, ping = true, "…"
@@ -119,6 +135,85 @@ func (a *app) pingText(ip string) string {
 		how = "direct, same network"
 	}
 	return fmt.Sprintf("%.0f ms, %s", ms, how)
+}
+
+// canSend reports whether p takes files from this device with Taildrop:
+// Tailscale sends only to the same user's own devices, not tagged ones,
+// and only while they are online.
+func (a *app) canSend(p *Peer) bool {
+	self := a.snap.st.Self
+	return self != nil && p != self && p.Online && len(p.Tags) == 0 && p.UserID == self.UserID
+}
+
+// screenshotDir is where Onion saves screenshots (MENU and POWER).
+func screenshotDir() string {
+	if d := os.Getenv("MINIDECK_SCREENSHOTS"); d != "" {
+		return d
+	}
+	return "/mnt/SDCARD/Screenshots"
+}
+
+// shot is a file that can be sent.
+type shot struct {
+	path string
+	info os.FileInfo
+}
+
+// screenshots lists the files in dir, newest first, at most 100.
+func screenshots(dir string) []shot {
+	ents, _ := os.ReadDir(dir)
+	var out []shot
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".") || !e.Type().IsRegular() {
+			continue
+		}
+		if info, err := e.Info(); err == nil {
+			out = append(out, shot{filepath.Join(dir, e.Name()), info})
+		}
+	}
+	slices.SortFunc(out, func(x, y shot) int { return y.info.ModTime().Compare(x.info.ModTime()) })
+	return out[:min(len(out), 100)]
+}
+
+// sendScreenshot asks for a screenshot and sends it to p. It returns a note
+// for the screen's subtitle.
+func (a *app) sendScreenshot(p *Peer) string {
+	shots := screenshots(screenshotDir())
+	if len(shots) == 0 {
+		a.scr.Notice(a.input, "No screenshots yet", "Press MENU and POWER together in a game to take one. Onion saves it in the Screenshots folder on the card.")
+		return ""
+	}
+	items := make([]ui.Item, len(shots))
+	for i, sh := range shots {
+		items[i] = ui.Item{Label: sh.info.Name(), Sub: sh.info.ModTime().Format("Jan 2, 15:04"), Detail: size(sh.info.Size()), Icon: "disc"}
+	}
+	i, ok := a.scr.Choose(a.input, "Send to "+p.Name(), items)
+	if !ok {
+		return ""
+	}
+	sh := shots[i]
+	err := a.busy("Sending to "+p.Name()+"…", func() error { return a.sendFile(p.ID, sh.path) })
+	if err != nil {
+		a.scr.Notice(a.input, "Couldn't send it", err.Error()+tryAgain)
+		return ""
+	}
+	return "Sent " + sh.info.Name()
+}
+
+// sendFile sends the file at path to the device with the stable ID id.
+func (a *app) sendFile(id, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	return a.api.PutFile(ctx, id, filepath.Base(path), f, info.Size())
 }
 
 func peerItems(p *Peer, ping string) []ui.Item {

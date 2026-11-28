@@ -309,14 +309,7 @@ func (a *app) key(ev ui.Event) bool {
 		}
 	default:
 		l := &a.lists[a.tab]
-		switch ev.Button {
-		case ui.L2:
-			l.Sel = 0
-		case ui.R2:
-			l.Sel = max(0, len(l.Items)-1)
-		default:
-			l.Handle(ev)
-		}
+		l.Handle(ev)
 		if it := l.Selected(); it != nil {
 			a.selID[a.tab] = rowID(it)
 		}
@@ -1086,7 +1079,7 @@ func (a *app) accountItems() []ui.Item {
 	}
 	return append(out,
 		ui.Item{Label: "Log in again", Sub: "Re-authenticate with a QR code", Icon: "check", Value: row{"relogin", ""}},
-		ui.Item{Label: "Add another account", Sub: "Another tailnet, or your own Headscale server", Icon: "plus", Value: row{"add", ""}},
+		ui.Item{Label: "Add another account", Sub: "Another tailnet, or a Headscale server", Icon: "plus", Value: row{"add", ""}},
 		ui.Item{Label: "Log out", Sub: "Leave this tailnet", Icon: "cross", Value: row{"logout", ""}},
 		ui.Item{Label: "Turn MiniScale off", Sub: "Stop Tailscale and free its memory", Icon: "cross", Value: row{"off", ""}},
 	)
