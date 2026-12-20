@@ -174,7 +174,30 @@ sh "${SRC:-/src}/app/miniscale.sh" boot
 check "boot starts a logged-in NetBird" 'grep -q "bin/netbird is missing" "$APP/miniscale.log"'
 rm -f "$AUTO" "$NETFILE" "$NBENC"
 
-# 15. the saver trims WireGuard's log too
+# 15. the saver saves after a boot start, which leaves no "saved" marker
+mkdir -p "$RUN"; rm -f "$RUN/saved" "$ENC"; echo "node state v3" > "$STATE"
+saver_round
+check "saver saves a state never saved since the start" '[ -f "$ENC" ] && [ -e "$RUN/saved" ]'
+good=$(md5sum < "$ENC")
+saver_round
+check "and not again while it doesn't change" '[ "$(md5sum < "$ENC")" = "$good" ]'
+sleep 1; echo "node state v4" > "$STATE"
+saver_round
+check "a later change is saved" '[ "$(md5sum < "$ENC")" != "$good" ]'
+# NetBird: a login made after the start is saved
+echo netbird > "$NETFILE"; rm -f "$NBENC" "$RUN/saved"
+mkdir -p "$APP/bin"; printf '#!/bin/sh\nexit 0\n' > "$APP/bin/netbird"
+chmod +x "$APP/bin/netbird"
+( alive() { return 0; }; usleep() { :; }; nb_start >/dev/null 2>&1 )
+check "nb_start leaves the saved marker" '[ -e "$RUN/saved" ]'
+saver_round
+check "a logged-out NetBird isn't saved" '[ ! -f "$NBENC" ]'
+sleep 1; echo '{"login":"yes"}' > "$NBDIR/default.json"
+saver_round
+check "a NetBird login after the start is saved" '[ -f "$NBENC" ]'
+rm -rf "$APP/bin" "$NBENC" "$NETFILE"
+
+# 16. the saver trims WireGuard's log too
 echo wireguard > "$NETFILE"
 i=0; while [ $i -lt 5000 ]; do echo "wg line $i with some padding to fill the log up quickly"; i=$((i+1)); done > "$RUN/wg.log"
 saver_round

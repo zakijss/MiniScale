@@ -483,8 +483,11 @@ saver_round() {
     # A start, a stop or the app's save may hold the lock: then this round
     # is skipped, and the next one saves.
     if is_nb; then
+        # nb_start leaves the marker, so a login made later is saved
         [ -n "$(find "$NBDIR" -newer "$RUN/saved" 2>/dev/null | head -n 1)" ] && lock 5 && { nb_save; unlock; }
-    elif [ -f "$STATE" ] && [ "$STATE" -nt "$RUN/saved" ] && lock 5; then
+    elif [ -f "$STATE" ] && { [ ! -e "$RUN/saved" ] || [ "$STATE" -nt "$RUN/saved" ]; } && lock 5; then
+        # no marker yet (a start loads the state but doesn't save it): BusyBox
+        # test -nt is false against a missing file, so save once anyway
         save_state; unlock
     fi
     for l in "$LOG" "$RUN/fwd.log" "$RUN/badge.log" "$RUN/nb.log" "$RUN/nbhttp.log" "$RUN/wg.log"; do trim_ram_log "$l"; done
@@ -651,6 +654,8 @@ nb_start() {
     # DNS, so peers are reached by address)
     printf '# written by miniscale.sh; read by MiniDeck apps\n100.64.0.0/10\n' > "$ROUTES.tmp" && chmod 644 "$ROUTES.tmp" && mv -f "$ROUTES.tmp" "$ROUTES"
     start_badge netbird "$NBJSON"
+    # what the daemon wrote while starting is what was loaded: not a change
+    touch "$RUN/saved"
     start_saver
     note "started: NetBird"
 }
