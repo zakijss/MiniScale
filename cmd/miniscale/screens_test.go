@@ -43,6 +43,9 @@ func TestScreens(t *testing.T) {
 	a := newApp("off")
 	a.snap = snapshot{}
 	a.draw()
+	a = newApp("off-died")
+	a.snap = snapshot{why: "It stopped by itself. Its last log lines: 2026/12/20 11:00:00 wgengine: Reconfig: configuring userspace WireGuard config fatal error: runtime: out of memory\n\nNot started again: a game is running."}
+	a.draw()
 	a = newApp("notanswering")
 	a.snap = snapshot{err: errors.New("Get \"http://local-tailscaled.sock/localapi/v0/status\": context deadline exceeded")}
 	a.draw()
@@ -75,7 +78,7 @@ func TestScreens(t *testing.T) {
 		"wireguard-waiting": {&wgStatus{Up: true, Peers: []wgPeer{{Endpoint: "203.0.113.7:51820", LastHandshake: now.Add(-2 * time.Hour).Unix()}}}, true}} {
 		a = newApp(name)
 		var wl ui.List
-		wl.Items = wgItems(c.st, c.imported, true, now)
+		wl.Items = wgItems(c.st, "", c.imported, true, now)
 		a.drawWG(&wl, c.st, c.imported)
 	}
 	a = newApp("peer")
@@ -108,10 +111,14 @@ func TestScreens(t *testing.T) {
 	nbst.FullStatus.LocalPeerState.IP, nbst.FullStatus.LocalPeerState.FQDN = "100.90.1.2/16", "miyoo.netbird.cloud"
 	nbst.FullStatus.Peers = []nbPeer{{IP: "100.90.1.5", FQDN: "nas.netbird.cloud", ConnStatus: "Connected", Relayed: true},
 		{IP: "100.90.1.9", FQDN: "laptop.netbird.cloud", ConnStatus: "Idle"}}
-	for name, st := range map[string]*nbStatus{"netbird": nbst, "netbird-login": {Status: "NeedsLogin"}, "netbird-off": nil} {
+	for name, st := range map[string]*nbStatus{"netbird": nbst, "netbird-login": {Status: "NeedsLogin"}, "netbird-off": nil, "netbird-died": nil} {
 		a = newApp(name)
 		var nl ui.List
-		nl.Items = nbItems(st, true)
+		why := ""
+		if name == "netbird-died" {
+			why = "It stopped by itself. Its last log lines: fatal error: runtime: out of memory"
+		}
+		nl.Items = nbItems(st, why, true)
 		a.drawNB(&nl, st)
 	}
 }

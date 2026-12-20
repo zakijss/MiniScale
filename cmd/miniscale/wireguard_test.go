@@ -57,14 +57,14 @@ func TestWGState(t *testing.T) {
 	if st == nil || len(st.Peers) != 1 || !st.Peers[0].connected(now) {
 		t.Fatalf("status: %+v", st)
 	}
-	items := wgItems(st, true, false, now)
+	items := wgItems(st, "", true, false, now)
 	if items[0].Label != "Connected" || items[0].Detail != "↓ 3.0 MB  ↑ 512 B" {
 		t.Errorf("first row: %q %q", items[0].Label, items[0].Detail)
 	}
 	if (wgPeer{LastHandshake: now.Add(-5 * time.Minute).Unix()}).connected(now) || (wgPeer{}).connected(now) {
 		t.Error("an old or missing handshake counts as connected")
 	}
-	if got := wgItems(nil, false, false, now)[0].Label; got != "No config yet" {
+	if got := wgItems(nil, "", false, false, now)[0].Label; got != "No config yet" {
 		t.Errorf("without a config: %q", got)
 	}
 }

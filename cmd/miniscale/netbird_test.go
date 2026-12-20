@@ -41,7 +41,7 @@ func TestNBStatus(t *testing.T) {
 	if st.FullStatus.Peers[1].BytesRx != 1<<20 || st.needsLogin() {
 		t.Fatalf("status: %+v", st)
 	}
-	items := nbItems(st, true)
+	items := nbItems(st, "", true)
 	if items[0].Label != "Connected" || items[0].Detail != "1 of 2 online" {
 		t.Errorf("first row %q %q", items[0].Label, items[0].Detail)
 	}
@@ -52,10 +52,10 @@ func TestNBStatus(t *testing.T) {
 		t.Errorf("error: %v", err)
 	}
 
-	if got := nbItems(&nbStatus{Status: "NeedsLogin"}, false)[0].Label; got != "Log in" {
+	if got := nbItems(&nbStatus{Status: "NeedsLogin"}, "", false)[0].Label; got != "Log in" {
 		t.Errorf("logged out: %q", got)
 	}
-	if got := nbItems(nil, false)[0].Label; got != "Off" {
+	if got := nbItems(nil, "", false)[0].Label; got != "Off" {
 		t.Errorf("off: %q", got)
 	}
 	d := t.TempDir()

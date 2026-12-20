@@ -31,6 +31,7 @@ Open **Apps > MiniScale** and press **A**.
 - **A** opens a device, picks an exit node or changes a setting; on a device, **X** pings it, **Y** uses it as the exit node, and **A** on **Send a screenshot** sends one from the `Screenshots` folder to it with Taildrop (to your own devices, while they are online). **A** on this Miyoo's own row shows its addresses and the full name other devices reach it by.
 - **X** connects and disconnects; **Y** on the Account tab removes another account.
 - **SELECT** changes the look. If Tailscale stops answering, **A** restarts it.
+- A network that stops by itself is started again, except during a game or a second time within 10 minutes; while it stays off, the screen shows the last lines its log wrote.
 
 The device has no TUN interface, so Tailscale runs in userspace mode and other programs reach the network through its SOCKS5 proxy (`127.0.0.1:1055`) or HTTP proxy (`127.0.0.1:1056`), as the MiniDeck apps do. For apps that can't use a proxy, list port forwards in `App/MiniScale/forwards.conf`:
 

@@ -507,3 +507,42 @@ func TestSendScreenshot(t *testing.T) {
 		t.Errorf("send to another target: %v", err)
 	}
 }
+
+// While off, the screens say why the network stopped by itself, as the
+// saver wrote it in miniscale.log, until it is started or stopped again.
+func TestOffReason(t *testing.T) {
+	d := t.TempDir()
+	logf := filepath.Join(d, "miniscale.log")
+	write := func(lines ...string) {
+		os.WriteFile(logf, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	}
+	if offReason(d) != "" {
+		t.Error("a reason without a log")
+	}
+	write("2026-12-20 10:00:00 started: backend=Running ip=100.64.0.2",
+		"2026-12-20 11:00:00 tailscale stopped by itself: fatal error: runtime: out of memory ",
+		"2026-12-20 11:00:00 not started again: a game is running")
+	got := offReason(d)
+	if !strings.Contains(got, "out of memory") || !strings.Contains(got, "Not started again: a game is running.") {
+		t.Errorf("reason %q", got)
+	}
+	a := &app{dir: d, sock: filepath.Join(d, "none")}
+	a.snap = a.fetch()
+	if a.snap.why != got || a.subtitle() != "Stopped by itself" {
+		t.Errorf("snapshot %q, subtitle %q", a.snap.why, a.subtitle())
+	}
+	write("2026-12-20 11:00:00 netbird stopped by itself: ", "2026-12-20 11:01:00 started: NetBird")
+	if got := offReason(d); got != "" {
+		t.Errorf("reason after a start: %q", got)
+	}
+	write("2026-12-20 11:00:00 wireguard stopped by itself: ")
+	if got := offReason(d); got != "It stopped by itself" {
+		t.Errorf("reason without log lines: %q", got)
+	}
+	if it := wgItems(nil, got, true, false, time.Now()); it[1].Label != "Stopped by itself" {
+		t.Errorf("WireGuard rows: %q", it[1].Label)
+	}
+	if it := nbItems(nil, got, false); it[1].Label != "Stopped by itself" {
+		t.Errorf("NetBird rows: %q", it[1].Label)
+	}
+}

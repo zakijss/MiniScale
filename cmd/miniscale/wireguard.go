@@ -85,6 +85,12 @@ func wgState(sock string) *wgStatus {
 	return &st
 }
 
+// whyRow is the row that says why the network stopped by itself; A shows
+// all of it.
+func whyRow(why string) ui.Item {
+	return ui.Item{Label: "Stopped by itself", Sub: strings.TrimPrefix(why, "It stopped by itself. "), Icon: "cross", Tint: ui.Faint, Value: row{"why", ""}, Chevron: true}
+}
+
 // wgConfigs lists the WireGuard configs that could be imported: .conf files
 // with an [Interface] in the app's folder, the card's top folder and the
 // Taildrop folder.
@@ -123,14 +129,18 @@ func looksLikeWG(path string) bool {
 	return false
 }
 
-// wgItems are the rows of the WireGuard screen.
-func wgItems(st *wgStatus, imported, boot bool, now time.Time) []ui.Item {
+// wgItems are the rows of the WireGuard screen; why says why it stopped
+// by itself, if it did.
+func wgItems(st *wgStatus, why string, imported, boot bool, now time.Time) []ui.Item {
 	var out []ui.Item
 	switch {
 	case !imported:
 		out = append(out, ui.Item{Label: "No config yet", Sub: "Import the .conf your server made", Icon: "cross", Tint: ui.Faint})
 	case st == nil:
 		out = append(out, ui.Item{Label: "Off", Sub: "Press A to connect", Icon: "wifi", Tint: ui.Faint, Value: row{"wg-on", ""}})
+		if why != "" {
+			out = append(out, whyRow(why))
+		}
 	default:
 		for _, p := range st.Peers {
 			// connected: where to and how much; waiting: when it last answered
@@ -185,17 +195,28 @@ func (a *app) runWireGuard() bool {
 	var list ui.List
 	kick, done := make(chan struct{}, 1), make(chan struct{})
 	defer close(done)
-	sts := watch(2*time.Second, func() *wgStatus { return wgState(sock) }, kick, done)
-	st := <-sts
+	type reading struct {
+		st  *wgStatus
+		why string
+	}
+	sts := watch(2*time.Second, func() reading {
+		if s := wgState(sock); s != nil {
+			return reading{st: s}
+		}
+		return reading{why: offReason(a.dir)}
+	}, kick, done)
+	r := <-sts
+	st, why := r.st, r.why
 	for {
 		_, err := os.Stat(filepath.Join(a.dir, "wireguard.enc"))
 		imported := err == nil
 		_, err = os.Stat(filepath.Join(a.dir, "autostart"))
-		list.Items = wgItems(st, imported, err == nil, time.Now())
+		list.Items = wgItems(st, why, imported, err == nil, time.Now())
 		list.Sel = min(list.Sel, len(list.Items)-1)
 		a.drawWG(&list, st, imported)
 		select {
-		case st = <-sts:
+		case r := <-sts:
+			st, why = r.st, r.why
 			continue
 		case ev, ok := <-a.input:
 			if !ok {
@@ -225,6 +246,8 @@ func (a *app) runWireGuard() bool {
 				switch r.kind {
 				case "wg-on":
 					a.wgTurnOn()
+				case "why":
+					a.scr.Notice(a.input, "Why WireGuard is off", why)
 				case "wg-off":
 					a.wgTurnOff()
 				case "wg-import":

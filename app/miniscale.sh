@@ -498,9 +498,9 @@ saver_round() {
 # or the last restart was under 10 minutes ago (it keeps dying).
 CMDTORUN=${MINIDECK_CMDTORUN:-/mnt/SDCARD/.tmp_update/cmd_to_run.sh}
 restart_after_death() {
-    why=""
-    is_wg || is_nb || why=": $(tail -n 3 "$LOG" 2>/dev/null | sed 's#https*://[^ ]*#(link)#g' | tr '\n' ' ')"
-    note "$(network) stopped by itself$why"
+    case "$(network)" in wireguard) _l=$RUN/wg.log ;; netbird) _l=$RUN/nb.log ;; *) _l=$LOG ;; esac
+    # the app shows this line (links left out: a login link must not end up on the card)
+    note "$(network) stopped by itself: $(tail -n 3 "$_l" 2>/dev/null | sed 's#https*://[^ ]*#(link)#g' | tr '\n' ' ')"
     grep -q 'retroarch\|/Roms/\|/Emu/' "$CMDTORUN" 2>/dev/null && { note "not started again: a game is running"; return 1; }
     now=$(date +%s); last=$(cat "$RUN/restarted" 2>/dev/null)
     [ $((now - ${last:-0})) -lt 600 ] && { note "not started again: it stopped twice in 10 minutes"; return 1; }

@@ -125,12 +125,16 @@ func nbName(fqdn, ip string) string {
 	return ip
 }
 
-// nbItems are the rows of the NetBird screen; st is nil while it's off.
-func nbItems(st *nbStatus, boot bool) []ui.Item {
+// nbItems are the rows of the NetBird screen; st is nil while it's off,
+// and why says why it stopped by itself, if it did.
+func nbItems(st *nbStatus, why string, boot bool) []ui.Item {
 	var out []ui.Item
 	switch {
 	case st == nil:
 		out = append(out, ui.Item{Label: "Off", Sub: "Press A to turn NetBird on", Icon: "wifi", Tint: ui.Faint, Value: row{"nb-on", ""}})
+		if why != "" {
+			out = append(out, whyRow(why))
+		}
 	case st.needsLogin():
 		sub := "Scan a QR code, or type a setup key"
 		if st.Status == "SessionExpired" {
@@ -202,21 +206,27 @@ func (a *app) runNetBird() bool {
 	var list ui.List
 	kick, done := make(chan struct{}, 1), make(chan struct{})
 	defer close(done)
-	sts := watch(3*time.Second, func() *nbStatus {
+	type reading struct {
+		st  *nbStatus
+		why string
+	}
+	sts := watch(3*time.Second, func() reading {
 		if s, err := nb.status(); err == nil {
-			return s
+			return reading{st: s}
 		}
-		return nil
+		return reading{why: offReason(a.dir)}
 	}, kick, done)
-	st := <-sts
+	r := <-sts
+	st, why := r.st, r.why
 	for {
 		_, err := os.Stat(filepath.Join(a.dir, "autostart"))
 		boot := err == nil
-		list.Items = nbItems(st, boot)
+		list.Items = nbItems(st, why, boot)
 		list.Sel = min(list.Sel, len(list.Items)-1)
 		a.drawNB(&list, st)
 		select {
-		case st = <-sts:
+		case r := <-sts:
+			st, why = r.st, r.why
 			continue
 		case ev, ok := <-a.input:
 			if !ok {
@@ -249,6 +259,8 @@ func (a *app) runNetBird() bool {
 				switch r.kind {
 				case "nb-on":
 					a.nbTurnOn()
+				case "why":
+					a.scr.Notice(a.input, "Why NetBird is off", why)
 				case "nb-login":
 					a.nbLogin(st)
 				case "nb-toggle":

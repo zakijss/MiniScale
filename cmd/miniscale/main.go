@@ -89,7 +89,8 @@ type snapshot struct {
 	profiles []Profile
 	cur      *Profile
 	files    []WaitingFile
-	boot     bool // starts at boot
+	boot     bool   // starts at boot
+	why      string // while off: why it stopped by itself (see offReason)
 	err      error
 	gen      uint64 // app.gen when the reading began
 }
@@ -132,6 +133,7 @@ func (a *app) fetch() snapshot {
 	_, err := os.Stat(filepath.Join(a.dir, "autostart"))
 	s.boot = err == nil
 	if _, err := os.Stat(a.sock); err != nil {
+		s.why = offReason(a.dir)
 		return s
 	}
 	ctx := context.Background()
@@ -148,6 +150,37 @@ func (a *app) fetch() snapshot {
 		s.files, _ = a.api.WaitingFiles(ctx)
 	}
 	return s
+}
+
+// offReason is why the network last stopped by itself, from miniscale.log,
+// or "" when it was started or stopped since (or never died). The saver
+// writes "<network> stopped by itself: <its daemon's last log lines>" and,
+// when it gives up, "not started again: <why>".
+func offReason(dir string) string {
+	b, _ := os.ReadFile(filepath.Join(dir, "miniscale.log"))
+	why := ""
+	for _, l := range strings.Split(string(b), "\n") {
+		if len(l) < 20 {
+			continue
+		}
+		m := l[20:] // after "YYYY-MM-DD HH:MM:SS "
+		net, detail, died := strings.Cut(m, " stopped by itself")
+		switch {
+		case died && (net == netTailscale || net == netWireGuard || net == netNetBird):
+			why = "It stopped by itself"
+			if detail = strings.TrimSpace(strings.TrimPrefix(detail, ":")); detail != "" {
+				if len(detail) > 300 {
+					detail = "…" + detail[len(detail)-300:]
+				}
+				why += ". Its last log lines: " + detail
+			}
+		case why != "" && strings.HasPrefix(m, "not started again: "):
+			why += "\n\nNot started again: " + strings.TrimPrefix(m, "not started again: ") + "."
+		case m == "stopped", strings.HasPrefix(m, "started"), strings.HasPrefix(m, "network: "):
+			why = ""
+		}
+	}
+	return why
 }
 
 // fetchGen is fetch, stamped with the generation it began in.
@@ -834,6 +867,9 @@ func (a *app) subtitle() string {
 		if s.err != nil {
 			return "Not answering"
 		}
+		if s.why != "" {
+			return "Stopped by itself"
+		}
 		return "Off"
 	case stStarting:
 		return "Starting…"
@@ -896,6 +932,10 @@ func (a *app) draw() {
 			why := a.snap.err.Error()
 			why = strings.TrimSpace(why[strings.LastIndex(why, ": ")+1:])
 			a.card(top, "Tailscale isn't answering", "It may still be starting. If this stays, press A to restart it.\n\nThe error: "+why+".")
+			break
+		}
+		if a.snap.why != "" {
+			a.card(top, "MiniScale is off", a.snap.why+"\n\nPress A to turn it on again.")
 			break
 		}
 		a.card(top, "MiniScale is off", "Turn it on to reach the devices on your tailnet from this Miyoo. The first time, you log in with a QR code.")
