@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/zakijss/minideck/ui"
 )
 
 // The daemon's JSON gateway writes int64s as strings; the status reads
@@ -65,5 +68,60 @@ func TestNBStatus(t *testing.T) {
 	}
 	if !isNBCloud(nbCloud) || isNBCloud("https://nb.example.com") {
 		t.Error("isNBCloud")
+	}
+}
+
+// Leaving the QR code screen doesn't lose the login: if it finishes on the
+// phone afterwards, MiniScale connects and saves it.
+func TestNBLoginFinishedAfterLeaving(t *testing.T) {
+	run, err := os.MkdirTemp("", "nb") // short: Unix socket paths are limited
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(run)
+	sock := filepath.Join(run, "nb.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	finish := make(chan struct{})
+	calls := make(chan string, 4)
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/daemon.DaemonService/WaitSSOLogin" {
+			<-finish // the login is done on the phone later
+		}
+		calls <- r.URL.Path
+		w.Write([]byte(`{}`))
+	}))
+	dir := t.TempDir()
+	saved := filepath.Join(dir, "calls")
+	os.WriteFile(filepath.Join(dir, "miniscale.sh"), []byte(`echo "$*" >> "`+saved+`"`+"\n"), 0o644)
+	scr, _ := lookScreen(t)
+	a := &app{scr: scr, dir: dir, input: presses(ui.B)}
+	if a.nbWaitSSO(sock, "https://login.netbird.io/x", "ABCD", "miyoo") {
+		t.Fatal("B reported a finished login")
+	}
+	close(finish)
+	for _, want := range []string{"/daemon.DaemonService/WaitSSOLogin", "/daemon.DaemonService/Up"} {
+		select {
+		case got := <-calls:
+			if got != want {
+				t.Fatalf("call %q, want %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no %s call", want)
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b, _ := os.ReadFile(saved)
+		if string(b) == "save\nautostart on\n" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("miniscale.sh ran with %q, want save then autostart on", b)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

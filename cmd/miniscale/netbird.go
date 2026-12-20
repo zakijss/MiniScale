@@ -470,12 +470,28 @@ func (a *app) nbWaitSSO(sock, link, code, name string) bool {
 				return false
 			}
 			if ev.Pressed && (ev.Button == ui.B || ev.Button == ui.Menu) {
-				a.note = "Login cancelled"
+				// the daemon still waits: a login finished on the phone
+				// after this is kept
+				go func() {
+					if <-done == nil {
+						a.nbKeep(sock)
+					}
+				}()
+				a.note = "Left the login screen"
 				return false
 			}
 		case <-time.After(time.Second): // the "Waiting for you..." dots
 		}
 	}
+}
+
+// nbKeep connects, saves and starts at boot a login that finished after
+// its screen was left, as nbLogin does. It runs in the background, so it
+// shows nothing: a failed save is in miniscale.log.
+func (a *app) nbKeep(sock string) {
+	newNBClient(sock, 60*time.Second).call("Up", map[string]any{}, nil)
+	a.script("save")
+	a.script("autostart", "on")
 }
 
 // switchNetwork asks which network to use instead of cur, and switches

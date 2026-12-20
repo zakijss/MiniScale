@@ -64,7 +64,7 @@ MiniScale keeps the config encrypted and offers to remove the plain file, which 
 <details>
 <summary><b>NetBird</b></summary>
 
-NetBird's own client is included, built from source. Choose **Settings > Network > NetBird**, turn it on, then log in to NetBird's cloud or your own server, with a QR code on your phone or a setup key from the dashboard.
+NetBird's own client is included, built from source. Choose **Settings > Network > NetBird**, turn it on, then log in to NetBird's cloud or your own server, with a QR code on your phone or a setup key from the dashboard. A QR code login you finish on the phone after leaving its screen is kept.
 
 - NetBird uses about twice Tailscale's memory: close big apps if the Miyoo slows down.
 - Reach your NetBird devices by their addresses (100.x.y.z): NetBird's proxy looks names up with the Miyoo's own DNS, so NetBird names don't resolve through it.
