@@ -275,6 +275,12 @@ start_daemons() {
     fi
     start_badge tailscale "$SOCK"
     # Re-save the state when tailscaled changes it (e.g. key renewal).
+    start_saver
+}
+
+# The saver: saves the state when it changes, trims the RAM logs, and
+# notices when the network dies.
+start_saver() {
     setsid nohup sh "$APP/miniscale.sh" saver > /dev/null 2>&1 &
     echo $! > "$RUN/saver.pid"
 }
@@ -467,17 +473,21 @@ cmd_boot() {
 cmd_saver() {
     while running; do
         sleep 300
-        # A start, a stop or the app's save may hold the lock: then this
-        # round is skipped, and the next one saves.
-        if is_nb; then
-            [ -n "$(find "$NBDIR" -newer "$RUN/saved" 2>/dev/null | head -n 1)" ] && lock 5 && { nb_save; unlock; }
-        elif [ -f "$STATE" ] && [ "$STATE" -nt "$RUN/saved" ] && lock 5; then
-            save_state; unlock
-        fi
-        for l in "$LOG" "$RUN/fwd.log" "$RUN/badge.log" "$RUN/nb.log" "$RUN/nbhttp.log"; do trim_ram_log "$l"; done
+        saver_round
     done
     # a stop ends this loop's process first, so here the network died
     restart_after_death
+}
+
+saver_round() {
+    # A start, a stop or the app's save may hold the lock: then this round
+    # is skipped, and the next one saves.
+    if is_nb; then
+        [ -n "$(find "$NBDIR" -newer "$RUN/saved" 2>/dev/null | head -n 1)" ] && lock 5 && { nb_save; unlock; }
+    elif [ -f "$STATE" ] && [ "$STATE" -nt "$RUN/saved" ] && lock 5; then
+        save_state; unlock
+    fi
+    for l in "$LOG" "$RUN/fwd.log" "$RUN/badge.log" "$RUN/nb.log" "$RUN/nbhttp.log" "$RUN/wg.log"; do trim_ram_log "$l"; done
 }
 
 # The network's daemon died on its own (out of memory, most often): say
@@ -552,6 +562,7 @@ wg_start() {
         echo $! > "$RUN/fwd.pid"
     fi
     start_badge wireguard "$WGSOCK"
+    start_saver
     note "started: WireGuard"
 }
 
@@ -640,8 +651,7 @@ nb_start() {
     # DNS, so peers are reached by address)
     printf '# written by miniscale.sh; read by MiniDeck apps\n100.64.0.0/10\n' > "$ROUTES.tmp" && chmod 644 "$ROUTES.tmp" && mv -f "$ROUTES.tmp" "$ROUTES"
     start_badge netbird "$NBJSON"
-    setsid nohup sh "$APP/miniscale.sh" saver > /dev/null 2>&1 &
-    echo $! > "$RUN/saver.pid"
+    start_saver
     note "started: NetBird"
 }
 

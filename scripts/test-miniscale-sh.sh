@@ -174,6 +174,13 @@ sh "${SRC:-/src}/app/miniscale.sh" boot
 check "boot starts a logged-in NetBird" 'grep -q "bin/netbird is missing" "$APP/miniscale.log"'
 rm -f "$AUTO" "$NETFILE" "$NBENC"
 
+# 15. the saver trims WireGuard's log too
+echo wireguard > "$NETFILE"
+i=0; while [ $i -lt 5000 ]; do echo "wg line $i with some padding to fill the log up quickly"; i=$((i+1)); done > "$RUN/wg.log"
+saver_round
+check "wg.log is trimmed" '[ "$(wc -l < "$RUN/wg.log")" -eq 200 ]'
+rm -f "$NETFILE"
+
 # a network that died by itself is started again, but not during a game
 # and not twice in 10 minutes
 cmd_start() { started=$((started + 1)); }
