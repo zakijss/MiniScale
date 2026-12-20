@@ -378,6 +378,8 @@ func (a *app) activate() {
 		a.logout()
 	case "off":
 		a.turnOff()
+	case "about":
+		a.scr.About(a.input, appName)
 	case "appearance":
 		a.scr.Appearance(a.input)
 	case "usage":
@@ -975,7 +977,7 @@ func (a *app) items(tab int) []ui.Item {
 			{Label: "Start at boot", Sub: "Join your tailnet at power-on", Detail: onOff(s.boot), Value: row{"boot", ""}},
 			{Label: "Network", Sub: "Switch to WireGuard or NetBird", Detail: "Tailscale", Value: row{"network", ""}, Chevron: true},
 			{Label: "Taildrop", Sub: "Receive files into Media/Taildrop", Detail: files, Value: row{"files", ""}, Chevron: true},
-			{Label: "About", Sub: "Tailscale " + ver + " · MiniScale " + version.String(), Value: row{"about", ""}},
+			{Label: "About", Sub: "Tailscale " + ver + " · MiniScale " + version.String(), Value: row{"about", ""}, Chevron: true},
 			appearanceRow(),
 			usageRow(),
 		}
