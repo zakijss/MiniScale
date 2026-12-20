@@ -476,6 +476,23 @@ cmd_saver() {
         fi
         for l in "$LOG" "$RUN/fwd.log" "$RUN/badge.log" "$RUN/nb.log" "$RUN/nbhttp.log"; do trim_ram_log "$l"; done
     done
+    # a stop ends this loop's process first, so here the network died
+    restart_after_death
+}
+
+# The network's daemon died on its own (out of memory, most often): say
+# so, and start it again, unless a game is running (it needs the memory)
+# or the last restart was under 10 minutes ago (it keeps dying).
+CMDTORUN=${MINIDECK_CMDTORUN:-/mnt/SDCARD/.tmp_update/cmd_to_run.sh}
+restart_after_death() {
+    why=""
+    is_wg || is_nb || why=": $(tail -n 3 "$LOG" 2>/dev/null | sed 's#https*://[^ ]*#(link)#g' | tr '\n' ' ')"
+    note "$(network) stopped by itself$why"
+    grep -q 'retroarch\|/Roms/\|/Emu/' "$CMDTORUN" 2>/dev/null && { note "not started again: a game is running"; return 1; }
+    now=$(date +%s); last=$(cat "$RUN/restarted" 2>/dev/null)
+    [ $((now - ${last:-0})) -lt 600 ] && { note "not started again: it stopped twice in 10 minutes"; return 1; }
+    mkdir -p "$RUN" && echo "$now" > "$RUN/restarted"
+    cmd_start
 }
 
 cmd_seal() {

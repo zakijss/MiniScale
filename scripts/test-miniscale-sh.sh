@@ -174,5 +174,18 @@ sh "${SRC:-/src}/app/miniscale.sh" boot
 check "boot starts a logged-in NetBird" 'grep -q "bin/netbird is missing" "$APP/miniscale.log"'
 rm -f "$AUTO" "$NETFILE" "$NBENC"
 
+# a network that died by itself is started again, but not during a game
+# and not twice in 10 minutes
+cmd_start() { started=$((started + 1)); }
+started=0; CMDTORUN=$T/cmd_to_run.sh; rm -f "$RUN/restarted"
+echo 'cd /mnt/SDCARD/RetroArch; ./retroarch -L core.so "/mnt/SDCARD/Roms/GB/a.gb"' > "$CMDTORUN"
+restart_after_death >/dev/null
+check "no restart while a game runs" '[ $started -eq 0 ] && grep -q "a game is running" "$APP/miniscale.log"'
+rm -f "$CMDTORUN"
+restart_after_death >/dev/null
+check "restarted once it died" '[ $started -eq 1 ]'
+restart_after_death >/dev/null
+check "not restarted twice in 10 minutes" '[ $started -eq 1 ] && grep -q "stopped twice" "$APP/miniscale.log"'
+
 rm -rf "$T"
 exit $fail
