@@ -73,6 +73,10 @@ NetBird's own client is included, built from source. Choose **Settings > Network
 
 While WireGuard or NetBird runs, MiniScale lists what goes through its proxy in `/tmp/miniscale/routes`, and the MiniDeck apps (from MiniDeck 1.1) send those addresses through it.
 
+## Privacy
+
+Usage data is off unless you turn it on: MiniScale asks once on first run, and **Settings > Usage data** changes it later. When on, it sends a random install ID (shared by the MiniDeck apps on the card), the app's name and version, the device model and Onion version, and which network screen you open (Tailscale, WireGuard or NetBird) and for how long. It never sends your tailnet, device names, addresses, keys or configs. The server takes your country from the request and does not store your IP address. The data passes through Cloudflare on its way to the developer's server, over the Miyoo's ordinary connection.
+
 ## Building
 
 ```sh

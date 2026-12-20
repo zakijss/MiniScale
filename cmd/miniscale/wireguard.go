@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zakijss/minideck/analytics"
 	"github.com/zakijss/minideck/ui"
 )
 
@@ -154,6 +155,7 @@ func wgItems(st *wgStatus, imported, boot bool, now time.Time) []ui.Item {
 		ui.Item{Label: "Start at boot", Detail: onOff(boot), Icon: "check", Value: row{"boot", ""}},
 		ui.Item{Label: "Switch network", Sub: "Tailscale, Headscale or NetBird", Icon: "gear", Value: row{"network", ""}, Chevron: true},
 		ui.Item{Label: "Appearance", Icon: "palette", Value: row{"appearance", ""}},
+		usageRow(),
 	)
 }
 
@@ -178,6 +180,7 @@ func bytesText(n int64) string {
 // reports whether to go on to the Tailscale screens (the network was
 // switched) rather than exit.
 func (a *app) runWireGuard() bool {
+	analytics.Screen("WireGuard")
 	sock := filepath.Join(runDir(), "wg.sock")
 	var list ui.List
 	var st *wgStatus
@@ -236,6 +239,8 @@ func (a *app) runWireGuard() bool {
 					}
 				case "appearance":
 					a.scr.Appearance(a.input)
+				case "usage":
+					a.scr.Analytics(a.input, appName)
 				}
 			default:
 				list.Handle(ev)

@@ -46,18 +46,18 @@ func wantLookChanged(t *testing.T, start ui.Appearance, path string) {
 	}
 }
 
-// The Settings tab ends with Appearance, and choosing it opens the screen.
+// The Settings tab ends with Appearance and Usage data, and choosing it opens the screen.
 func TestSettingsTabHasAppearance(t *testing.T) {
 	scr, path := lookScreen(t)
 	start := ui.CurrentAppearance()
 	a := &app{scr: scr, input: presses(ui.Right, ui.B), snap: snapshot{on: true, st: &Status{BackendState: "Running"}}}
 	a.tab = tabSettings
 	items := a.items(tabSettings)
-	last := items[len(items)-1]
-	if last.Label != "Appearance" || last.Value != (row{"appearance", ""}) {
-		t.Fatalf("Settings end with %+v", last)
+	look := items[len(items)-2]
+	if look.Label != "Appearance" || look.Value != (row{"appearance", ""}) || items[len(items)-1].Label != "Usage data" {
+		t.Fatalf("Settings end with %+v", items[len(items)-2:])
 	}
-	a.lists[tabSettings] = ui.List{Items: items, Sel: len(items) - 1}
+	a.lists[tabSettings] = ui.List{Items: items, Sel: len(items) - 2}
 	a.activate()
 	wantLookChanged(t, start, path)
 }

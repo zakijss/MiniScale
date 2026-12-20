@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zakijss/minideck/analytics"
 	"github.com/zakijss/minideck/appdir"
 	"github.com/zakijss/minideck/ui"
 	"github.com/zakijss/minideck/version"
@@ -36,6 +37,9 @@ func runDir() string {
 	return "/tmp/miniscale"
 }
 
+// appName is the app's name in usage data (see minideck/analytics).
+const appName = "MiniScale"
+
 func main() {
 	version.Flag("miniscale")
 	version.Note("miniscale")
@@ -44,9 +48,12 @@ func main() {
 		log.Fatal(err)
 	}
 	defer scr.Close()
+	analytics.Start(appName)
+	defer analytics.Close()
 	a := &app{scr: scr, input: ui.Input(), dir: appdir.Dir(), sock: filepath.Join(runDir(), "tailscaled.sock"),
 		snaps: make(chan snapshot, 1), kick: make(chan struct{}, 1)}
 	a.api = newLocalAPI(a.sock)
+	scr.AskAnalytics(a.input, appName)
 	polling := false
 	for {
 		switch networkOf(a.dir) {
@@ -196,6 +203,7 @@ func (a *app) take(s snapshot) {
 }
 
 func (a *app) run() {
+	analytics.Screen("Tailscale")
 	for {
 		a.draw()
 		select {
@@ -372,6 +380,8 @@ func (a *app) activate() {
 		a.turnOff()
 	case "appearance":
 		a.scr.Appearance(a.input)
+	case "usage":
+		a.scr.Analytics(a.input, appName)
 	case "network":
 		a.switching = a.switchNetwork(netTailscale)
 	}
@@ -967,6 +977,7 @@ func (a *app) items(tab int) []ui.Item {
 			{Label: "Taildrop", Sub: "Receive files into Media/Taildrop", Detail: files, Value: row{"files", ""}, Chevron: true},
 			{Label: "About", Sub: "Tailscale " + ver + " · MiniScale " + version.String(), Value: row{"about", ""}},
 			appearanceRow(),
+			usageRow(),
 		}
 	case tabAccount:
 		return a.accountItems()
@@ -978,6 +989,13 @@ func (a *app) items(tab int) []ui.Item {
 func appearanceRow() ui.Item {
 	it := ui.AppearanceItem()
 	it.Value = row{"appearance", ""}
+	return it
+}
+
+// usageRow is the Usage data row of each network's settings.
+func usageRow() ui.Item {
+	it := ui.AnalyticsItem(appName)
+	it.Value = row{"usage", ""}
 	return it
 }
 

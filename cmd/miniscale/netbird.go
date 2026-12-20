@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zakijss/minideck/analytics"
 	"github.com/zakijss/minideck/qr"
 	"github.com/zakijss/minideck/ui"
 )
@@ -189,12 +190,14 @@ func nbItems(st *nbStatus, boot bool) []ui.Item {
 		ui.Item{Label: "Switch network", Sub: "Tailscale, Headscale or WireGuard", Icon: "gear", Value: row{"network", ""}, Chevron: true},
 		ui.Item{Label: "Turn NetBird off", Sub: "Stop it and free its memory", Icon: "cross", Value: row{"nb-off", ""}},
 		ui.Item{Label: "Appearance", Icon: "palette", Value: row{"appearance", ""}},
+		usageRow(),
 	)
 }
 
 // runNetBird is the app while MiniScale uses NetBird. It reports whether
 // the network was switched (go on) rather than the app left.
 func (a *app) runNetBird() bool {
+	analytics.Screen("NetBird")
 	nb := newNBClient(filepath.Join(runDir(), "netbird-json.sock"), 3*time.Second)
 	var list ui.List
 	var st *nbStatus
@@ -272,6 +275,8 @@ func (a *app) runNetBird() bool {
 					}
 				case "appearance":
 					a.scr.Appearance(a.input)
+				case "usage":
+					a.scr.Analytics(a.input, appName)
 				}
 			default:
 				list.Handle(ev)
