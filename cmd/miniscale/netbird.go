@@ -200,16 +200,15 @@ func (a *app) runNetBird() bool {
 	analytics.Screen("NetBird")
 	nb := newNBClient(filepath.Join(runDir(), "netbird-json.sock"), 3*time.Second)
 	var list ui.List
-	var st *nbStatus
-	read := func() {
-		st = nil
+	kick, done := make(chan struct{}, 1), make(chan struct{})
+	defer close(done)
+	sts := watch(3*time.Second, func() *nbStatus {
 		if s, err := nb.status(); err == nil {
-			st = s
+			return s
 		}
-	}
-	read()
-	tick := time.NewTicker(3 * time.Second)
-	defer tick.Stop()
+		return nil
+	}, kick, done)
+	st := <-sts
 	for {
 		_, err := os.Stat(filepath.Join(a.dir, "autostart"))
 		boot := err == nil
@@ -217,8 +216,7 @@ func (a *app) runNetBird() bool {
 		list.Sel = min(list.Sel, len(list.Items)-1)
 		a.drawNB(&list, st)
 		select {
-		case <-tick.C:
-			read()
+		case st = <-sts:
 			continue
 		case ev, ok := <-a.input:
 			if !ok {
@@ -280,8 +278,12 @@ func (a *app) runNetBird() bool {
 				}
 			default:
 				list.Handle(ev)
+				continue
 			}
-			read()
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
 		}
 	}
 }

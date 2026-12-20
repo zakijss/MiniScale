@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/zakijss/minideck/ui"
 )
 
 func TestNetworkOf(t *testing.T) {
@@ -99,5 +101,59 @@ func TestWGStateClosesConnections(t *testing.T) {
 			t.Fatalf("%d connections still open", open.Load())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A status socket that never answers doesn't hold up the keys: the screen
+// reads it in the background, so moving and leaving take no reads.
+func TestWGScreenDoesntWaitForStatus(t *testing.T) {
+	run, err := os.MkdirTemp("", "ms")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(run)
+	t.Setenv("MINIDECK_RUN", run)
+	ln, err := net.Listen("unix", filepath.Join(run, "wg.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() { // accepts, then says nothing
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+		}
+	}()
+	scr, _ := lookScreen(t)
+	a := &app{scr: scr, dir: t.TempDir(), input: presses(ui.Down, ui.Down, ui.Down, ui.Up, ui.B)}
+	start := time.Now()
+	if a.runWireGuard() {
+		t.Fatal("B switched the network")
+	}
+	// the first read waits its 2 s timeout; each key used to wait another
+	if d := time.Since(start); d > 4*time.Second {
+		t.Errorf("took %v", d)
+	}
+}
+
+func TestWatch(t *testing.T) {
+	var n atomic.Int32
+	kick, done := make(chan struct{}, 1), make(chan struct{})
+	defer close(done)
+	ch := watch(time.Hour, func() int32 { return n.Add(1) }, kick, done)
+	if v := <-ch; v != 1 {
+		t.Fatalf("first read %d", v)
+	}
+	kick <- struct{}{}
+	select {
+	case v := <-ch:
+		if v != 2 {
+			t.Errorf("kicked read %d", v)
+		}
+	case <-time.After(time.Second):
+		t.Error("a kick didn't read again")
 	}
 }

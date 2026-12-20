@@ -176,6 +176,32 @@ func (a *app) poll() {
 	}
 }
 
+// watch calls read in the background: at once, every d, and when kicked,
+// so a slow or hung daemon never holds up drawing and keys. Only the
+// newest result waits on the channel. It stops once done is closed.
+func watch[T any](d time.Duration, read func() T, kick, done <-chan struct{}) <-chan T {
+	out := make(chan T, 1)
+	go func() {
+		t := time.NewTicker(d)
+		defer t.Stop()
+		for {
+			v := read()
+			select {
+			case <-out: // drop an unread older one
+			default:
+			}
+			out <- v
+			select {
+			case <-done:
+				return
+			case <-t.C:
+			case <-kick:
+			}
+		}
+	}()
+	return out
+}
+
 // refresh reads the state at once, after an action changed it.
 func (a *app) refresh() {
 	a.gen.Add(1)

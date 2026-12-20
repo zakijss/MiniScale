@@ -183,11 +183,10 @@ func (a *app) runWireGuard() bool {
 	analytics.Screen("WireGuard")
 	sock := filepath.Join(runDir(), "wg.sock")
 	var list ui.List
-	var st *wgStatus
-	read := func() { st = wgState(sock) }
-	read()
-	tick := time.NewTicker(2 * time.Second)
-	defer tick.Stop()
+	kick, done := make(chan struct{}, 1), make(chan struct{})
+	defer close(done)
+	sts := watch(2*time.Second, func() *wgStatus { return wgState(sock) }, kick, done)
+	st := <-sts
 	for {
 		_, err := os.Stat(filepath.Join(a.dir, "wireguard.enc"))
 		imported := err == nil
@@ -196,8 +195,7 @@ func (a *app) runWireGuard() bool {
 		list.Sel = min(list.Sel, len(list.Items)-1)
 		a.drawWG(&list, st, imported)
 		select {
-		case <-tick.C:
-			read()
+		case st = <-sts:
 			continue
 		case ev, ok := <-a.input:
 			if !ok {
@@ -244,8 +242,12 @@ func (a *app) runWireGuard() bool {
 				}
 			default:
 				list.Handle(ev)
+				continue
 			}
-			read()
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
 		}
 	}
 }
