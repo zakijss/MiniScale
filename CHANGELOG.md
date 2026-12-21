@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Usage data, off unless you turn it on: asked once on first run, with a row in each network's settings to change it. When on, it sends a random install ID, the app's name and version, the device model and Onion version, and which screens you open and for how long. The data passes through Cloudflare; the server keeps the country and not your address. The README's Privacy section says the same.
+- The About row opens a screen with the release, device, Onion version and free memory.
+- A network that stops by itself is started again, except during a game or twice in 10 minutes; while off, the screen says why it stopped.
+
+### Fixed
+
+- Login changes after a start at boot are saved again.
+- WireGuard's log in RAM is trimmed like the others.
+- The WireGuard and NetBird screens read their status in the background, so a slow daemon no longer stalls the buttons.
+- NetBird: a login finished on the phone after B left its screen is connected and saved.
+
 ## [1.4.1] - 2026-12-16
 
 ### Fixed
